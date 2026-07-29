@@ -1,0 +1,102 @@
+{
+  "name": "Zoho Lead Sync -> Dashboard",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "cronExpression", "expression": "0 23 * * *" }
+          ]
+        }
+      },
+      "name": "Every night 11pm",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "lead",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "criteria": "Created_Time:between:{{$today.minus({days:1}).toISO()}},{{$today.toISO()}}"
+        }
+      },
+      "name": "Get today's Zoho leads",
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [460, 300],
+      "credentials": {
+        "zohoOAuth2Api": { "id": "REPLACE_WITH_CREDENTIAL_ID", "name": "Zoho CRM" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": "public",
+        "table": "leads",
+        "columns": "zoho_lead_id, full_name, email, country, lead_source, landing_page, stage, created_at",
+        "additionalFields": {
+          "conflictColumns": "zoho_lead_id"
+        }
+      },
+      "name": "Upsert into Postgres (digient.leads)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [720, 300],
+      "credentials": {
+        "postgres": { "id": "REPLACE_WITH_CREDENTIAL_ID", "name": "Digient Postgres" }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true },
+          "conditions": [
+            {
+              "leftValue": "={{$json.lead_source}}",
+              "rightValue": "Organic SEO",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ]
+        }
+      },
+      "name": "IF Organic SEO lead",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [980, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#seo-alerts",
+        "text": "=New organic lead: {{$json.full_name}} ({{$json.country}}) from {{$json.landing_page}}"
+      },
+      "name": "Notify Slack #seo-alerts",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1240, 220],
+      "credentials": {
+        "slackApi": { "id": "REPLACE_WITH_CREDENTIAL_ID", "name": "Digient Slack" }
+      }
+    }
+  ],
+  "connections": {
+    "Every night 11pm": {
+      "main": [[{ "node": "Get today's Zoho leads", "type": "main", "index": 0 }]]
+    },
+    "Get today's Zoho leads": {
+      "main": [[{ "node": "Upsert into Postgres (digient.leads)", "type": "main", "index": 0 }]]
+    },
+    "Upsert into Postgres (digient.leads)": {
+      "main": [[{ "node": "IF Organic SEO lead", "type": "main", "index": 0 }]]
+    },
+    "IF Organic SEO lead": {
+      "main": [
+        [{ "node": "Notify Slack #seo-alerts", "type": "main", "index": 0 }],
+        []
+      ]
+    }
+  }
+}

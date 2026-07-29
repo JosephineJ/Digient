@@ -1,0 +1,15 @@
+{
+	email {$ACME_EMAIL}
+}
+
+automation.{$DOMAIN} {
+	reverse_proxy n8n:5678
+}
+
+dashboard.{$DOMAIN} {
+	reverse_proxy metabase:3000
+}
+
+social.{$DOMAIN} {
+	reverse_proxy postiz:5000
+}
